@@ -55,8 +55,13 @@
       inset: 0;
       width: 100%;
       height: 100%;
-      background: #040812;
+      background: #050a14;
       z-index: 1;
+    }
+
+    /* Filter CSS agar peta OpenStreetMap menjadi mode gelap tanpa API key */
+    .dark-tiles {
+      filter: invert(100%) hue-rotate(180deg) brightness(82%) contrast(112%) saturate(70%);
     }
 
     /* Header HUD Atas */
@@ -306,6 +311,7 @@
       background: rgba(15, 23, 42, 0.75);
       border: 1px solid rgba(255, 255, 255, 0.08);
       color: #cbd5e1;
+      word-break: break-word;
     }
 
     .vehicle-icon {
@@ -405,16 +411,16 @@
   <!-- Leaflet JS -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    // Inisialisasi Peta Gelap
+    // Inisialisasi Peta OpenStreetMap (Gratis tanpa API key) dengan filter gelap
     const map = L.map("map", {
       zoomControl: false,
       attributionControl: false,
       preferCanvas: true
     }).setView([-4.5, 108.5], 5);
 
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-      subdomains: "abcd",
-      maxZoom: 19
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      className: "dark-tiles"
     }).addTo(map);
 
     // Konfigurasi warna & ikon moda
@@ -497,7 +503,35 @@
       return "CAR";
     }
 
-    // Parse format Timeline.json Google Maps terbaru (semanticSegments)
+    // Fungsi pembaca JSON toleran untuk file besar / ada karakter ekstra di akhir
+    function safeParseJSON(rawText) {
+      try {
+        return JSON.parse(rawText);
+      } catch (err) {
+        const msg = err.message || "";
+        // Tangkap posisi karakter ekstra: "at position XXXXX"
+        const match = msg.match(/position\s+(\d+)/i);
+        if (match) {
+          const pos = parseInt(match[1], 10);
+          if (pos > 0) {
+            try {
+              return JSON.parse(rawText.slice(0, pos));
+            } catch (_) {
+              // lanjut ke metode lain
+            }
+          }
+        }
+        // Cari blok objek JSON utama dari { pertama sampai } terakhir
+        const firstBrace = rawText.indexOf("{");
+        const lastBrace = rawText.lastIndexOf("}");
+        if (firstBrace !== -1 && lastBrace > firstBrace) {
+          return JSON.parse(rawText.slice(firstBrace, lastBrace + 1));
+        }
+        throw err;
+      }
+    }
+
+    // Parse format Timeline.json Google Maps terbaru & Takeout lama
     function parseTimelineJSON(json, yearFilter) {
       const result = [];
 
@@ -626,7 +660,7 @@
       if (trips.length > 0) {
         statusBoxEl.innerHTML = `✅ Berhasil memuat <b>${trips.length}</b> perjalanan dari <b>${sourceName}</b>.`;
       } else {
-        statusBoxEl.innerHTML = `⚠️ Tidak ditemukan rute untuk filter tahun tersebut.`;
+        statusBoxEl.innerHTML = `⚠️ Tidak ditemukan rute untuk filter tahun tersebut. Coba ganti <b>Filter Tahun</b> ke <b>Semua Tahun</b>.`;
       }
     }
 
@@ -634,10 +668,11 @@
     document.getElementById("fileInput").addEventListener("change", (e) => {
       const file = e.target.files[0];
       if (!file) return;
+      statusBoxEl.innerHTML = `⏳ Membaca <b>${file.name}</b>...`;
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const json = JSON.parse(reader.result);
+          const json = safeParseJSON(reader.result);
           const year = document.getElementById("yearFilter").value;
           const parsed = parseTimelineJSON(json, year);
           loadTrips(parsed, file.name);
