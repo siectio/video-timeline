@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My 2026 Travel Diary</title>
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #070b14;
+      --panel: rgba(11, 18, 32, 0.85);
+      --border: rgba(255, 255, 255, 0.14);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    }
+
+    body {
+      background: #020617;
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    /* Kontainer Vertikal 9:16 */
+    .stage {
+      position: relative;
+      width: 390px;
+      height: 693px; /* 9:16 */
+      max-width: 96vw;
+      max-height: 92vh;
+      aspect-ratio: 9 / 16;
+      background: #040812;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    #map {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: #040812;
+      z-index: 1;
+    }
+
+    /* Header HUD Atas */
+    .hud-top {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      padding: 20px 18px 28px;
+      background: linear-gradient(180deg, rgba(4, 8, 18, 0.92) 0%, rgba(4, 8, 18, 0.55) 65%, transparent 100%);
+      pointer-events: none;
+    }
+
+    .hud-label {
+      font-size: 10px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .hud-title {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      margin-top: 2px;
+    }
+
+    .stats-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-top: 12px;
+    }
+
+    .odometer {
+      font-size: 30px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      color: #ffffff;
+      text-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+    }
+
+    .odometer span {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-left: 3px;
+    }
+
+    .trip-meta {
+      text-align: right;
+    }
+
+    .trip-badge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 99px;
+      background: rgba(56, 189, 248, 0.18);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      margin-bottom: 3px;
+    }
+
+    .trip-date {
+      font-size: 12px;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+
+    .trip-route {
+      font-size: 12px;
+      color: #f8fafc;
+      font-weight: 700;
+      margin-top: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Footer Timeline Bar Bawah */
+    .hud-bottom {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      padding: 28px 16px 16px;
+      background: linear-gradient(0deg, rgba(4, 8, 18, 0.94) 0%, rgba(4, 8, 18, 0.65) 65%, transparent 100%);
+      pointer-events: none;
+    }
+
+    .timeline-track {
+      position: relative;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .timeline-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #a855f7, #f43f5e);
+      border-radius: 99px;
+      transition: width 0.08s linear;
+    }
+
+    .months-row {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      margin-top: 6px;
+      font-size: 9px;
+      text-align: center;
+      color: #64748b;
+      font-weight: 700;
+    }
+
+    .months-row span.active {
+      color: #ffffff;
+    }
+
+    .legend-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+      font-size: 10px;
+      color: #cbd5e1;
+      align-items: center;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    /* Panel Kontrol di Samping */
+    .controls {
+      width: 290px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      backdrop-filter: blur(12px);
+    }
+
+    .controls h2 {
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .controls p {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field label {
+      font-size: 11px;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+
+    .field input[type="text"],
+    .field select {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      color: #fff;
+      padding: 7px 9px;
+      border-radius: 8px;
+      font-size: 12px;
+      outline: none;
+    }
+
+    .btn-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    button, .file-label {
+      cursor: pointer;
+      border: none;
+      border-radius: 9px;
+      padding: 9px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+      transition: transform 0.1s ease, opacity 0.15s ease;
+    }
+
+    button:active, .file-label:active {
+      transform: scale(0.97);
+    }
+
+    .btn-primary {
+      background: #0284c7;
+      color: #fff;
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.12);
+      color: #f8fafc;
+    }
+
+    .btn-accent {
+      background: linear-gradient(135deg, #6366f1, #ec4899);
+      color: #fff;
+      grid-column: span 2;
+    }
+
+    .file-label {
+      background: #10b981;
+      color: #052e16;
+      display: block;
+    }
+
+    #fileInput {
+      display: none;
+    }
+
+    .status-box {
+      font-size: 11px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #cbd5e1;
+    }
+
+    .vehicle-icon {
+      font-size: 18px;
+      line-height: 1;
+      filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.85));
+      transform: translate(-50%, -50%);
+    }
+
+    .leaflet-control-attribution {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Panggung Vertikal 9:16 -->
+  <div class="stage" id="stage">
+    <div id="map"></div>
+
+    <div class="hud-top">
+      <div class="hud-label" id="hudSubtitle">TRAVEL DIARY</div>
+      <div class="hud-title" id="hudTitle">MY 2026 TRAVEL DIARY</div>
+
+      <div class="stats-row">
+        <div class="odometer" id="odometer">0<span>km</span></div>
+        <div class="trip-meta">
+          <div class="trip-badge" id="tripBadge">TRIP 0 / 0</div>
+          <div class="trip-date" id="tripDate">Siap diputar</div>
+        </div>
+      </div>
+
+      <div class="trip-route" id="tripRoute">Unggah Timeline.json atau klik Demo</div>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="timeline-track">
+        <div class="timeline-fill" id="timelineFill"></div>
+      </div>
+      <div class="months-row" id="monthsRow">
+        <span>JAN</span><span>FEB</span><span>MAR</span><span>APR</span>
+        <span>MEI</span><span>JUN</span><span>JUL</span><span>AGU</span>
+        <span>SEP</span><span>OKT</span><span>NOV</span><span>DES</span>
+      </div>
+      <div class="legend-row">
+        <div class="legend-item"><span class="dot" style="background:#f59e0b"></span>Kereta</div>
+        <div class="legend-item"><span class="dot" style="background:#38bdf8"></span>Mobil</div>
+        <div class="legend-item"><span class="dot" style="background:#22d3ee"></span>Motor</div>
+        <div class="legend-item"><span class="dot" style="background:#f472b6"></span>Pesawat</div>
+        <div class="legend-item"><span style="font-size:9px;opacity:.8">— GPS &nbsp; - - Estimasi</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Panel Kontrol -->
+  <div class="controls">
+    <h2>Kontrol Travel Diary 2026</h2>
+    <p>File Google Maps Timeline (<code>.json</code>) diproses 100% lokal di browser tanpa diunggah ke server mana pun.</p>
+
+    <label class="file-label" for="fileInput">📂 Unggah Timeline.json</label>
+    <input type="file" id="fileInput" accept=".json,application/json" />
+
+    <div class="field">
+      <label for="titleInput">Judul Video</label>
+      <input type="text" id="titleInput" value="MY 2026 TRAVEL DIARY" />
+    </div>
+
+    <div class="field">
+      <label for="yearFilter">Filter Tahun</label>
+      <select id="yearFilter">
+        <option value="2026" selected>2026</option>
+        <option value="2025">2025</option>
+        <option value="ALL">Semua Tahun</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="speedSelect">Kecepatan Animasi</label>
+      <select id="speedSelect">
+        <option value="1">Normal (1x)</option>
+        <option value="2" selected>Cepat (2x)</option>
+        <option value="4">Sangat Cepat (4x)</option>
+      </select>
+    </div>
+
+    <div class="btn-group">
+      <button class="btn-primary" id="playBtn">▶ Play</button>
+      <button class="btn-secondary" id="resetBtn">↺ Reset</button>
+      <button class="btn-accent" id="demoBtn">✨ Muat Data Demo 2026</button>
+    </div>
+
+    <div class="status-box" id="statusBox">
+      Status: Menunggu file <code>Timeline.json</code> atau klik <b>Demo</b>.
+    </div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // Inisialisasi Peta Gelap
+    const map = L.map("map", {
+      zoomControl: false,
+      attributionControl: false,
+      preferCanvas: true
+    }).setView([-4.5, 108.5], 5);
+
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+      subdomains: "abcd",
+      maxZoom: 19
+    }).addTo(map);
+
+    // Konfigurasi warna & ikon moda
+    const MODE_STYLE = {
+      FLIGHT: { color: "#f472b6", icon: "✈️", label: "Pesawat" },
+      TRAIN:  { color: "#f59e0b", icon: "🚆", label: "Kereta" },
+      MOTOR:  { color: "#22d3ee", icon: "🏍️", label: "Motor" },
+      CAR:    { color: "#38bdf8", icon: "🚗", label: "Mobil" }
+    };
+
+    let trips = [];
+    let isPlaying = false;
+    let rafId = null;
+    let currentTripIdx = 0;
+    let currentSegProgress = 0;
+    let totalDistanceKm = 0;
+    let drawnLayers = [];
+    let activePolyline = null;
+    let movingMarker = null;
+    let allPoints = [];
+
+    const odometerEl = document.getElementById("odometer");
+    const tripBadgeEl = document.getElementById("tripBadge");
+    const tripDateEl = document.getElementById("tripDate");
+    const tripRouteEl = document.getElementById("tripRoute");
+    const timelineFillEl = document.getElementById("timelineFill");
+    const monthsRowEl = document.getElementById("monthsRow");
+    const statusBoxEl = document.getElementById("statusBox");
+    const playBtn = document.getElementById("playBtn");
+    const titleInput = document.getElementById("titleInput");
+    const hudTitle = document.getElementById("hudTitle");
+
+    titleInput.addEventListener("input", () => {
+      hudTitle.textContent = titleInput.value.trim() || "MY 2026 TRAVEL DIARY";
+    });
+
+    // Rumus Haversine (km)
+    function haversine(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = ((lat2 - lat1) * Math.PI) / 180;
+      const dLon = ((lon2 - lon1) * Math.PI) / 180;
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos((lat1 * Math.PI) / 180) *
+          Math.cos((lat2 * Math.PI) / 180) *
+          Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function formatDate(iso) {
+      const d = new Date(iso);
+      if (isNaN(d)) return "";
+      return d.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
+    }
+
+    function updateMonthHighlight(iso) {
+      const d = new Date(iso);
+      const m = isNaN(d) ? -1 : d.getMonth();
+      [...monthsRowEl.children].forEach((el, idx) => {
+        el.classList.toggle("active", idx <= m);
+      });
+    }
+
+    function parseLatLngString(str) {
+      if (!str || typeof str !== "string") return null;
+      const cleaned = str.replace(/°/g, "").trim();
+      const parts = cleaned.split(",");
+      if (parts.length !== 2) return null;
+      const lat = parseFloat(parts[0]);
+      const lng = parseFloat(parts[1]);
+      if (isNaN(lat) || isNaN(lng)) return null;
+      return [lat, lng];
+    }
+
+    function detectMode(activityType, distKm) {
+      const t = (activityType || "").toUpperCase();
+      if (t.includes("FLY") || t.includes("AIRPLANE") || distKm > 600) return "FLIGHT";
+      if (t.includes("TRAIN") || t.includes("SUBWAY") || t.includes("RAIL")) return "TRAIN";
+      if (t.includes("MOTORCYCLE")) return "MOTOR";
+      return "CAR";
+    }
+
+    // Parse format Timeline.json Google Maps terbaru (semanticSegments)
+    function parseTimelineJSON(json, yearFilter) {
+      const result = [];
+
+      // Format 1: semanticSegments (Google Maps on-device export)
+      if (Array.isArray(json.semanticSegments)) {
+        for (const seg of json.semanticSegments) {
+          const startTime = seg.startTime;
+          if (!startTime) continue;
+          if (yearFilter !== "ALL" && !startTime.startsWith(yearFilter)) continue;
+
+          if (Array.isArray(seg.timelinePath) && seg.timelinePath.length >= 2) {
+            const pts = seg.timelinePath
+              .map(p => parseLatLngString(p.point))
+              .filter(Boolean);
+            if (pts.length >= 2) {
+              let dist = 0;
+              for (let i = 1; i < pts.length; i++) {
+                dist += haversine(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+              }
+              if (dist >= 1.5) {
+                result.push({
+                  date: startTime,
+                  label: `Perjalanan ${dist.toFixed(0)} km`,
+                  mode: detectMode(seg.activity?.topCandidate?.type, dist),
+                  estimated: false,
+                  points: pts,
+                  distance: dist
+                });
+              }
+            }
+          } else if (seg.activity && seg.activity.start && seg.activity.end) {
+            const p1 = parseLatLngString(seg.activity.start.latLng);
+            const p2 = parseLatLngString(seg.activity.end.latLng);
+            if (p1 && p2) {
+              const dist = haversine(p1[0], p1[1], p2[0], p2[1]);
+              if (dist >= 1.5) {
+                result.push({
+                  date: startTime,
+                  label: `Rute Estimasi ${dist.toFixed(0)} km`,
+                  mode: detectMode(seg.activity.topCandidate?.type, dist),
+                  estimated: true,
+                  points: [p1, p2],
+                  distance: dist
+                });
+              }
+            }
+          }
+        }
+      }
+
+      // Format 2: timelineObjects (Google Takeout lama)
+      if (result.length === 0 && Array.isArray(json.timelineObjects)) {
+        for (const obj of json.timelineObjects) {
+          const seg = obj.activitySegment;
+          if (!seg || !seg.duration?.startTimestamp) continue;
+          const startTime = seg.duration.startTimestamp;
+          if (yearFilter !== "ALL" && !startTime.startsWith(yearFilter)) continue;
+
+          const sLat = seg.startLocation?.latitudeE7 / 1e7;
+          const sLng = seg.startLocation?.longitudeE7 / 1e7;
+          const eLat = seg.endLocation?.latitudeE7 / 1e7;
+          const eLng = seg.endLocation?.longitudeE7 / 1e7;
+          if (isNaN(sLat) || isNaN(eLat)) continue;
+
+          let pts = [[sLat, sLng]];
+          let estimated = true;
+          if (Array.isArray(seg.waypointPath?.waypoints)) {
+            estimated = false;
+            for (const wp of seg.waypointPath.waypoints) {
+              pts.push([wp.latE7 / 1e7, wp.lngE7 / 1e7]);
+            }
+          }
+          pts.push([eLat, eLng]);
+
+          let dist = 0;
+          for (let i = 1; i < pts.length; i++) {
+            dist += haversine(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+          }
+          if (dist >= 1.5) {
+            result.push({
+              date: startTime,
+              label: `Perjalanan ${dist.toFixed(0)} km`,
+              mode: detectMode(seg.activityType, dist),
+              estimated,
+              points: pts,
+              distance: dist
+            });
+          }
+        }
+      }
+
+      result.sort((a, b) => new Date(a.date) - new Date(b.date));
+      return result;
+    }
+
+    function clearMap() {
+      drawnLayers.forEach(l => map.removeLayer(l));
+      drawnLayers = [];
+      if (activePolyline) { map.removeLayer(activePolyline); activePolyline = null; }
+      if (movingMarker) { map.removeLayer(movingMarker); movingMarker = null; }
+    }
+
+    function resetAnimation() {
+      isPlaying = false;
+      if (rafId) cancelAnimationFrame(rafId);
+      playBtn.textContent = "▶ Play";
+      clearMap();
+      currentTripIdx = 0;
+      currentSegProgress = 0;
+      totalDistanceKm = 0;
+      odometerEl.innerHTML = `0<span>km</span>`;
+      timelineFillEl.style.width = "0%";
+      [...monthsRowEl.children].forEach(el => el.classList.remove("active"));
+      tripBadgeEl.textContent = `TRIP 0 / ${trips.length}`;
+      if (trips.length > 0) {
+        tripDateEl.textContent = formatDate(trips[0].date);
+        tripRouteEl.textContent = trips[0].label;
+        map.fitBounds(L.latLngBounds(allPoints).pad(0.25));
+      }
+    }
+
+    function loadTrips(parsedTrips, sourceName) {
+      trips = parsedTrips;
+      allPoints = trips.flatMap(t => t.points);
+      resetAnimation();
+      if (trips.length > 0) {
+        statusBoxEl.innerHTML = `✅ Berhasil memuat <b>${trips.length}</b> perjalanan dari <b>${sourceName}</b>.`;
+      } else {
+        statusBoxEl.innerHTML = `⚠️ Tidak ditemukan rute untuk filter tahun tersebut.`;
+      }
+    }
+
+    // Event Unggah File JSON
+    document.getElementById("fileInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const json = JSON.parse(reader.result);
+          const year = document.getElementById("yearFilter").value;
+          const parsed = parseTimelineJSON(json, year);
+          loadTrips(parsed, file.name);
+        } catch (err) {
+          statusBoxEl.innerHTML = `❌ Gagal membaca JSON: ${err.message}`;
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    // Data Demo 2026
+    document.getElementById("demoBtn").addEventListener("click", () => {
+      const demo = [
+        { date: "2026-01-12", label: "Lampung Utara → Bandar Lampung", mode: "CAR", estimated: false, points: [[-4.823, 104.881], [-5.115, 105.052], [-5.397, 105.266]] },
+        { date: "2026-02-20", label: "Bandar Lampung → Jakarta", mode: "FLIGHT", estimated: true, points: [[-5.242, 105.178], [-5.68, 105.92], [-6.125, 106.655]] },
+        { date: "2026-04-05", label: "Jakarta → Bandung", mode: "TRAIN", estimated: false, points: [[-6.175, 106.827], [-6.556, 107.442], [-6.917, 107.619]] },
+        { date: "2026-06-14", label: "Bandung → Yogyakarta", mode: "TRAIN", estimated: false, points: [[-6.917, 107.619], [-7.327, 108.221], [-7.795, 110.369]] },
+        { date: "2026-08-18", label: "Yogyakarta → Surabaya", mode: "CAR", estimated: false, points: [[-7.795, 110.369], [-7.575, 110.824], [-7.257, 112.752]] },
+        { date: "2026-10-28", label: "Surabaya → Bali", mode: "FLIGHT", estimated: true, points: [[-7.379, 112.786], [-8.02, 114.1], [-8.748, 115.167]] },
+        { date: "2026-12-15", label: "Bali → Bandar Lampung", mode: "FLIGHT", estimated: true, points: [[-8.748, 115.167], [-6.95, 110.1], [-5.242, 105.178]] }
+      ].map(t => {
+        let d = 0;
+        for (let i = 1; i < t.points.length; i++) {
+          d += haversine(t.points[i - 1][0], t.points[i - 1][1], t.points[i][0], t.points[i][1]);
+        }
+        return { ...t, distance: d };
+      });
+      loadTrips(demo, "Data Demo 2026");
+    });
+
+    // Loop Animasi
+    function animate() {
+      if (!isPlaying || currentTripIdx >= trips.length) {
+        if (currentTripIdx >= trips.length && trips.length > 0) {
+          isPlaying = false;
+          playBtn.textContent = "▶ Play";
+          tripRouteEl.textContent = "Selesai — Zoom out seluruh rute";
+          timelineFillEl.style.width = "100%";
+          if (movingMarker) { map.removeLayer(movingMarker); movingMarker = null; }
+          map.fitBounds(L.latLngBounds(allPoints).pad(0.28), { animate: true, duration: 1.4 });
+        }
+        return;
+      }
+
+      const trip = trips[currentTripIdx];
+      const style = MODE_STYLE[trip.mode] || MODE_STYLE.CAR;
+      const speed = parseFloat(document.getElementById("speedSelect").value) || 2;
+      const step = 0.015 * speed;
+
+      if (!activePolyline) {
+        activePolyline = L.polyline([], {
+          color: style.color,
+          weight: trip.estimated ? 2.5 : 3.5,
+          opacity: 0.92,
+          dashArray: trip.estimated ? "7, 7" : null
+        }).addTo(map);
+
+        const icon = L.divIcon({
+          html: `<div class="vehicle-icon">${style.icon}</div>`,
+          className: "",
+          iconSize: [24, 24]
+        });
+        movingMarker = L.marker(trip.points[0], { icon }).addTo(map);
+
+        tripBadgeEl.textContent = `TRIP ${currentTripIdx + 1} / ${trips.length}`;
+        tripDateEl.textContent = formatDate(trip.date);
+        tripRouteEl.textContent = `${style.label}: ${trip.label}`;
+        updateMonthHighlight(trip.date);
+      }
+
+      currentSegProgress += step;
+      const clamped = Math.min(1, currentSegProgress);
+      const totalPts = trip.points.length - 1;
+      const floatIdx = clamped * totalPts;
+      const segIdx = Math.min(totalPts - 1, Math.floor(floatIdx));
+      const localT = floatIdx - segIdx;
+
+      const p1 = trip.points[segIdx];
+      const p2 = trip.points[segIdx + 1];
+      const curLat = p1[0] + (p2[0] - p1[0]) * localT;
+      const curLng = p1[1] + (p2[1] - p1[1]) * localT;
+
+      const partialPts = trip.points.slice(0, segIdx + 1);
+      partialPts.push([curLat, curLng]);
+      activePolyline.setLatLngs(partialPts);
+      movingMarker.setLatLng([curLat, curLng]);
+
+      const curKm = totalDistanceKm + trip.distance * clamped;
+      odometerEl.innerHTML = `${Math.round(curKm).toLocaleString("id-ID")}<span>km</span>`;
+
+      const overallPct = ((currentTripIdx + clamped) / trips.length) * 100;
+      timelineFillEl.style.width = `${overallPct}%`;
+
+      map.panTo([curLat, curLng], { animate: false });
+
+      if (currentSegProgress >= 1) {
+        drawnLayers.push(activePolyline);
+        activePolyline = null;
+        if (movingMarker) { map.removeLayer(movingMarker); movingMarker = null; }
+        totalDistanceKm += trip.distance;
+        currentTripIdx++;
+        currentSegProgress = 0;
+      }
+
+      rafId = requestAnimationFrame(animate);
+    }
+
+    playBtn.addEventListener("click", () => {
+      if (trips.length === 0) {
+        statusBoxEl.innerHTML = `⚠️ Muat <b>Timeline.json</b> atau klik <b>Demo</b> terlebih dahulu.`;
+        return;
+      }
+      if (currentTripIdx >= trips.length) resetAnimation();
+      isPlaying = !isPlaying;
+      playBtn.textContent = isPlaying ? "⏸ Pause" : "▶ Play";
+      if (isPlaying) rafId = requestAnimationFrame(animate);
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", resetAnimation);
+  </script>
+</body>
+</html>
